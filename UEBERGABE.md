@@ -104,6 +104,12 @@ Nicht geheim (stehen bewusst im Code): Supabase-Adresse und der öffentliche „
 ### Edge Function `mitglied-bearbeiten`
 - Code: `supabase/functions/mitglied-bearbeiten/index.ts` – Vorstand bearbeitet Profil, Anschrift, Bankdaten, Freischaltung und Vorstandszugang eines Mitglieds; eine geänderte E-Mail wird auch als Login-Adresse übernommen
 - Bereitstellen **mit** Login-Prüfung: `supabase functions deploy mitglied-bearbeiten`
+- Mit `{ neu: true }` legt sie ein Mitglied **von Hand** an (schriftlicher Antrag, Knopf „Mitglied von Hand anlegen“ in der Mitgliederliste): Konto ohne Passwort, `zugang_offen = true`; danach schickt die Seite auf Wunsch gleich die Einladung über `zugang-freischalten`. Mit IBAN geht – wie beim Online-Antrag – die Antrags-Mail mit PDF an info@.
+- Wird ein Mitglied **mit eigenem Passwort** (Online-Antrag) freigeschaltet, geht eine Willkommens-Mail mit Anmelde-Link raus (`supabase/functions/_shared/freischalt-mail.ts`, nutzt `SMTP_PASS`).
+
+### Edge Function `mitglied-freischalten`
+- Code: `supabase/functions/mitglied-freischalten/index.ts` – Knopf „Freischalten“/„Sperren“ im Reiter Freischaltungen (ersetzt den früheren direkten Aufruf von `freischalten()`); verschickt beim Freischalten dieselbe Willkommens-Mail
+- Bereitstellen **mit** Login-Prüfung: `supabase functions deploy mitglied-freischalten` (**vor** dem Push der Webseite, sonst funktioniert der Knopf nicht)
 
 ### Edge Function `mitglied-loeschen`
 - Code: `supabase/functions/mitglied-loeschen/index.ts` – löscht ein Mitgliedskonto vollständig (Auth-Konto → per Kaskade Profil, Antragsdaten, Karriereschritte)

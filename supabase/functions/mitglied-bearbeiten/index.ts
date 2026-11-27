@@ -1,13 +1,16 @@
 // Netzwerk Leopoldinum – Angaben eines Mitglieds bearbeiten (nur der Vorstand)
 // Ändert Profil (mitglieder) und Antragsdaten (mitglieder_privat), bei geänderter E-Mail auch die
 // Login-Adresse, und setzt auf Wunsch den „Vorstandszugang“ (Admin-Rechte im Mitgliederbereich).
+// Mit { neu: true } legt sie ein Mitglied von Hand an (schriftlicher Antrag): Konto OHNE Passwort,
+// keine E-Mail – den Website-Zugang schickt danach "zugang-freischalten" als Einladung.
+// Wird ein Mitglied mit eigenem Passwort freigeschaltet, geht eine Willkommens-Mail raus.
 //
 // Bereitstellen MIT Login-Prüfung: supabase functions deploy mitglied-bearbeiten
-// Automatisch vorhanden: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+// Secrets: SMTP_PASS; automatisch vorhanden: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { freischaltMailSenden, INFO } from "../_shared/freischalt-mail.ts";
 
-const INFO = "info@netzwerk-leopoldinum.de";
 const ROLLEN = ["ehemalige", "schueler", "eltern", "lehrkraft", "sonstiges"];
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -50,20 +53,27 @@ Deno.serve(async (req) => {
   const { data: istVorstand } = await alsAnfragender.rpc("ist_vorstand");
   if (istVorstand !== true) return antwort(403, { fehler: "Nur der Vorstand darf Mitglieder bearbeiten." });
 
-  let id = "", d: Record<string, unknown> = {};
+  let id = "", d: Record<string, unknown> = {}, neu = false;
   try {
     const body = await req.json();
     id = String(body.id ?? "");
     d = body.daten ?? {};
+    neu = body.neu === true;
   } catch {
     return antwort(400, { fehler: "Ungültige Anfrage." });
   }
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return antwort(400, { fehler: "Ungültige Mitglieds-ID." });
+  if (!neu && !/^[0-9a-f-]{36}$/i.test(id)) return antwort(400, { fehler: "Ungültige Mitglieds-ID." });
 
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: alt } = await admin.from("mitglieder").select("id, email, freigeschaltet, vorstandszugang").eq("id", id).maybeSingle();
-  if (!alt) return antwort(404, { fehler: "Mitglied nicht gefunden." });
+  let alt: { email: string | null; freigeschaltet: boolean; vorstandszugang: boolean; zugang_offen: boolean } | null;
+  if (neu) {
+    alt = { email: null, freigeschaltet: false, vorstandszugang: false, zugang_offen: true };
+  } else {
+    ({ data: alt } = await admin.from("mitglieder").select("email, freigeschaltet, vorstandszugang, zugang_offen").eq("id", id).maybeSingle());
+    if (!alt) return antwort(404, { fehler: "Mitglied nicht gefunden." });
+  }
   if (alt.email?.toLowerCase() === INFO) return antwort(400, { fehler: "Das Vereinskonto info@ kann hier nicht bearbeitet werden." });
+  let angelegt = "";   // id eines neu angelegten Kontos – wird bei einem Fehler wieder gelöscht
 
   try {
     // Profil
@@ -75,7 +85,7 @@ Deno.serve(async (req) => {
     const jahrgang = jahrgangText ? Number(jahrgangText) : null;
     if (jahrgang !== null && !(Number.isInteger(jahrgang) && jahrgang >= 1900 && jahrgang <= 2100)) throw new Eingabefehler("Der Abiturjahrgang ist ungültig.");
     const freigeschaltet = jaNein(d.freigeschaltet);
-    const vorstandszugang = jaNein(d.vorstandszugang);
+    const vorstandszugang = !neu && jaNein(d.vorstandszugang);
     if (id === user.id && alt.vorstandszugang && !vorstandszugang) {
       throw new Eingabefehler("Du kannst dir den Vorstandszugang nicht selbst entziehen.");
     }
@@ -106,7 +116,9 @@ Deno.serve(async (req) => {
     if (beitrag !== null && !(beitrag >= 5 && beitrag < 100000)) throw new Eingabefehler("Der Jahresbeitrag muss mindestens 5 € betragen.");
     const plz = text(d.plz, 12, "PLZ");
     if (plz && plz.length < 3) throw new Eingabefehler("Die PLZ ist zu kurz.");
-    const privat = {
+    const sepaMandatAm = datum(d.sepa_mandat_am, "SEPA-Mandat unterschrieben am");
+    if (neu && iban && !sepaMandatAm) throw new Eingabefehler("Bitte das Datum des unterschriebenen SEPA-Mandats angeben.");
+    const privat: Record<string, unknown> = {
       id,
       geburtsdatum: datum(d.geburtsdatum, "Geburtsdatum"),
       strasse: text(d.strasse, 200, "Straße"),
@@ -120,15 +132,34 @@ Deno.serve(async (req) => {
       iban,
       bic,
     };
-    const { data: hatPrivat } = await admin.from("mitglieder_privat").select("id").eq("id", id).maybeSingle();
+    if ("sepa_mandat_am" in d) privat.sepa_mandat_am = sepaMandatAm ? sepaMandatAm + "T12:00:00Z" : null;
+    else if (neu) privat.sepa_mandat_am = null;
+
+    const { data: hatPrivat } = neu ? { data: null } : await admin.from("mitglieder_privat").select("id").eq("id", id).maybeSingle();
     const privatAngegeben = [privat.geburtsdatum, privat.strasse, privat.plz, privat.ort, iban, beitrag].some((v) => v != null);
     const privatVollstaendig = privat.geburtsdatum && privat.strasse && privat.plz && privat.ort;
     if ((hatPrivat || privatAngegeben) && !privatVollstaendig) {
       throw new Eingabefehler("Bitte Geburtsdatum, Straße, PLZ und Ort vollständig angeben.");
     }
 
+    // 0. Neues Mitglied: Konto ohne Passwort anlegen (verschickt keine E-Mail);
+    //    der Datenbank-Trigger legt dabei den Eintrag in "mitglieder" an
+    if (neu) {
+      const { data: konto, error } = await admin.auth.admin.createUser({
+        email, email_confirm: true, user_metadata: { vorname: profil.vorname, nachname: profil.nachname },
+      });
+      if (error || !konto?.user) {
+        throw new Eingabefehler(error?.message?.toLowerCase().includes("already")
+          ? "Für diese E-Mail-Adresse gibt es schon ein Konto."
+          : "Das Konto konnte nicht angelegt werden.");
+      }
+      id = angelegt = konto.user.id;
+      privat.id = id;
+      Object.assign(profil, { zugang_offen: true });
+    }
+
     // 1. Login-Adresse ändern, falls nötig
-    if (email !== alt.email?.toLowerCase()) {
+    if (!neu && email !== alt.email?.toLowerCase()) {
       const { error } = await admin.auth.admin.updateUserById(id, { email, email_confirm: true });
       if (error) {
         throw new Eingabefehler(error.message?.toLowerCase().includes("already")
@@ -151,10 +182,14 @@ Deno.serve(async (req) => {
       }
     }
   } catch (fehler) {
+    if (angelegt) await admin.auth.admin.deleteUser(angelegt).catch((e) => console.error("Aufräumen:", e));
     if (fehler instanceof Eingabefehler) return antwort(400, { fehler: fehler.message });
     return antwort(500, { fehler: "Speichern hat nicht geklappt. Bitte versuche es noch einmal." });
   }
 
-  const { data: neu } = await admin.from("mitglieder").select("*, mitglieder_privat(*)").eq("id", id).single();
-  return antwort(200, { ok: true, mitglied: neu });
+  // Willkommens-Mail, wenn ein Mitglied mit eigenem Passwort gerade freigeschaltet wurde
+  const mail = !neu && !alt.freigeschaltet && jaNein(d.freigeschaltet) ? await freischaltMailSenden(admin, id) : null;
+
+  const { data: mitglied } = await admin.from("mitglieder").select("*, mitglieder_privat(*)").eq("id", id).single();
+  return antwort(200, { ok: true, mitglied, mail });
 });

@@ -675,11 +675,9 @@ async function ladeVorstand() {
       btn.addEventListener("click", async () => {
         if (m.freigeschaltet && !confirm(`${m.vorname || m.email} wirklich sperren?`)) return;
         btn.disabled = true;
-        const { error } = await sb.rpc("freischalten", { mitglied: m.id, wert: !m.freigeschaltet });
-        if (error) {
-          console.error(error);
-          alert("Das hat nicht geklappt.");
-        }
+        const { data, error } = await sb.functions.invoke("mitglied-freischalten", { body: { id: m.id, wert: !m.freigeschaltet } });
+        if (error || !data?.ok) alert(await funktionsFehler(error, "Das hat nicht geklappt."));
+        else if (data.mail) alert(freischaltHinweis(m.vorname || m.email, data.mail));
         ladeVorstand();
       });
       td.append(btn);
@@ -688,6 +686,14 @@ async function ladeVorstand() {
     tbody.append(tr);
   });
 }
+
+// Rückmeldung nach dem Freischalten (Ergebnis der Willkommens-Mail aus "mitglied-freischalten"/"mitglied-bearbeiten")
+const freischaltHinweis = (name, mail) =>
+  mail === "gesendet" ? `${name} ist freigeschaltet und hat eine Willkommens-Mail mit Anmelde-Link bekommen.`
+  : mail === "kein-passwort" ? `${name} ist freigeschaltet, hat aber noch kein Passwort. ` +
+    "Bitte in der Mitgliederliste „Website-Zugang freischalten“ klicken – dann kommt die Einladung mit Passwort-Link."
+  : mail === "kein-mitglied" ? `${name} ist freigeschaltet.`
+  : `${name} ist freigeschaltet, aber die Willkommens-Mail konnte nicht verschickt werden (${mail}). Bitte kurz selbst Bescheid geben.`;
 
 // ---------- Vorstand: gemeinsame Hilfen ----------
 const knopf = (text, cls, aktion) => {
@@ -1511,7 +1517,10 @@ function mlDetails(m) {
 }
 
 // ---------- Mitglied bearbeiten (Edge Function "mitglied-bearbeiten") ----------
-function mlFormular(m) {
+// Ohne m: neues Mitglied von Hand anlegen (schriftlicher Antrag) – Konto ohne Passwort, Einladung optional
+function mlFormular(m = null) {
+  const neu = !m;
+  if (neu) m = { id: "neu00000", freigeschaltet: true, einwilligung: true };
   const p = mlPrivat(m) || {};
   const form = document.createElement("form");
   form.className = "ml-formular";
@@ -1576,20 +1585,23 @@ function mlFormular(m) {
       feld("kontoinhaber_anschrift", "Anschrift Kontoinhaber", p.kontoinhaber_anschrift),
       feld("kreditinstitut", "Kreditinstitut", p.kreditinstitut),
       feld("iban", "IBAN", ibanFormat(p.iban)),
-      feld("bic", "BIC", p.bic)),
+      feld("bic", "BIC", p.bic),
+      ...(neu ? [feld("sepa_mandat_am", "SEPA-Mandat unterschrieben am", "", "date")] : [])),
     gruppe("Mitgliedschaft",
       feld("mitglied_seit", "Mitglied seit", m.mitglied_seit, "date"),
       haken("freigeschaltet", "Freigeschaltet", m.freigeschaltet, "(Zugang zu Karte, Archiv und Kalender)"),
-      haken("vorstandszugang", "Vorstandszugang", m.vorstandszugang,
-        "– Vereinsverwaltung: Zugang zum Vorstandsbereich mit allen Mitgliederdaten"),
-      haken("einwilligung", "Einwilligung Datenverarbeitung liegt vor", m.einwilligung),
-      haken("foto_einwilligung", "Foto-Einwilligung liegt vor", p.foto_einwilligung))
+      ...(neu ? [] : [haken("vorstandszugang", "Vorstandszugang", m.vorstandszugang,
+        "– Vereinsverwaltung: Zugang zum Vorstandsbereich mit allen Mitgliederdaten")]),
+      haken("einwilligung", "Einwilligung Datenverarbeitung liegt vor", m.einwilligung, neu ? "(auf dem Papierantrag unterschrieben)" : ""),
+      haken("foto_einwilligung", "Foto-Einwilligung liegt vor", p.foto_einwilligung),
+      ...(neu ? [haken("einladen", "Einladung zum Website-Zugang gleich per E-Mail senden", true,
+        "– das Mitglied legt darüber sein Passwort fest und entscheidet über Datenschutz und Karte")] : []))
   );
 
   const aktionen = el("div", null, "ml-details-aktionen form-actions");
-  const speichern = el("button", "Speichern", "btn btn-gold btn-sm");
+  const speichern = el("button", neu ? "Mitglied anlegen" : "Speichern", "btn btn-gold btn-sm");
   speichern.type = "submit";
-  const abbrechen = knopf("Abbrechen", "btn-ghost", () => form.replaceWith(mlDetails(m)));
+  const abbrechen = knopf("Abbrechen", "btn-ghost", () => (neu ? mlNeuSchliessen() : form.replaceWith(mlDetails(m))));
   const meldung = el("p", null, "form-status");
   aktionen.append(speichern, abbrechen, meldung);
   form.append(aktionen);
@@ -1597,7 +1609,9 @@ function mlFormular(m) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const daten = Object.fromEntries(new FormData(form));
-    ["freigeschaltet", "vorstandszugang", "einwilligung", "foto_einwilligung"].forEach((n) => (daten[n] = form.elements[n].checked));
+    ["freigeschaltet", "vorstandszugang", "einwilligung", "foto_einwilligung", "einladen"]
+      .forEach((n) => form.elements[n] && (daten[n] = form.elements[n].checked));
+    if (neu) return mlAnlegen(form, daten, speichern, meldung);
     if (daten.vorstandszugang && !m.vorstandszugang &&
       !confirm(`${mlName(m)} bekommt damit Zugang zum Vorstandsbereich – inklusive aller Mitgliederdaten und Bankverbindungen. Fortfahren?`)) return;
     if (!daten.vorstandszugang && m.vorstandszugang &&
@@ -1619,8 +1633,54 @@ function mlFormular(m) {
     document.querySelector(`#ml-liste tr[data-id="${m.id}"] .ml-details-knopf`)?.click();
     const anzahl = $("#ml-anzahl");
     anzahl.textContent = `Gespeichert: ${mlName(data.mitglied)}. ` + anzahl.textContent;
+    if (data.mail) alert(freischaltHinweis(mlName(data.mitglied), data.mail));
   });
   return form;
+}
+
+// ---------- Mitglied von Hand anlegen (schriftlicher Antrag) ----------
+const mlNeuBox = $("#ml-neu");
+function mlNeuSchliessen() {
+  mlNeuBox.replaceChildren();
+  mlNeuBox.hidden = true;
+  $("#ml-neu-knopf").hidden = false;
+}
+$("#ml-neu-knopf").addEventListener("click", () => {
+  mlNeuBox.replaceChildren(el("h3", "Mitglied von Hand anlegen (schriftlicher Antrag)"),
+    el("p", "Für Anträge auf Papier. Es wird ein Konto ohne Passwort angelegt. Mit der Einladung legt das Mitglied " +
+      "sein Passwort selbst fest und bestätigt dabei Datenschutz und Karte online.", "muted"),
+    mlFormular());
+  mlNeuBox.hidden = false;
+  $("#ml-neu-knopf").hidden = true;
+  mlNeuBox.querySelector("input")?.focus();
+});
+
+async function mlAnlegen(form, daten, speichern, meldung) {
+  const zeige = (text, art) => {
+    meldung.textContent = text;
+    meldung.className = `form-status is-${art}`;
+  };
+  speichern.disabled = true;
+  zeige("Wird angelegt …", "info");
+  const { data, error } = await sb.functions.invoke("mitglied-bearbeiten", { body: { neu: true, daten } });
+  if (error || !data?.ok) {
+    speichern.disabled = false;
+    return zeige(await funktionsFehler(error, "Das Anlegen hat nicht geklappt."), "error");
+  }
+  const m = data.mitglied;
+  let text = `Angelegt: ${mlName(m)}.`;
+  if (daten.einladen) {
+    zeige("Angelegt – Einladung wird verschickt …", "info");
+    const { data: d2, error: e2 } = await sb.functions.invoke("zugang-freischalten", { body: { id: m.id } });
+    text += d2?.ok ? " Die Einladung mit Passwort-Link ist verschickt."
+      : ` Die Einladung konnte nicht verschickt werden (${await funktionsFehler(e2, "unbekannter Fehler")}) – ` +
+        "bitte in der Liste „Website-Zugang freischalten“ klicken.";
+  } else {
+    text += " Die Einladung kannst du später in der Liste mit „Website-Zugang freischalten“ senden.";
+  }
+  mlNeuSchliessen();
+  await ladeMitgliederliste();
+  $("#ml-anzahl").textContent = text + " " + $("#ml-anzahl").textContent;
 }
 
 function zeigeMitgliederliste() {
