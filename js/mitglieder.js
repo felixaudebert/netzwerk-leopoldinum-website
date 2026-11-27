@@ -575,37 +575,55 @@ $("#profil-form").addEventListener("submit", async (e) => {
 });
 
 // ---------- Karte ----------
-// Kleiner, fester Versatz pro Mitglied, damit Punkte in derselben Stadt nicht übereinander liegen
-function versatz(id) {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0;
-  return [((h & 0xff) / 255 - 0.5) * 0.04, (((h >> 8) & 0xff) / 255 - 0.5) * 0.06];
-}
+// Ein Punkt pro Ort: alle Einträge in derselben Stadt (gleiche Koordinaten auf ca. 1 km genau)
+// werden zusammengefasst; ein Klick zeigt die Liste aller Einträge dort.
+const ortSchluessel = (m) => `${Number(m.lat).toFixed(2)},${Number(m.lng).toFixed(2)}`;
 
-function popup(m) {
-  const box = el("div", null, "map-popup");
+function eintrag(m) {
+  const box = el("div", null, "map-eintrag");
   box.append(el("strong", m.name));
-  if (m.aktuell === false) box.append(el("p", "Vorheriger Karriereschritt", "map-popup-label"));
   if (m.taetigkeit) box.append(el("p", m.taetigkeit));
-  const zeitraum = m.von && m.bis ? ` · ${monatJahr(m.von)} – ${monatJahr(m.bis)}` : "";
-  box.append(el("p", m.stadt + zeitraum, "muted"));
-  const link = el("a", m.kontakt_wert);
-  link.href = (m.kontakt_art === "telefon" ? "tel:" : "mailto:") + m.kontakt_wert;
-  box.append(link);
+  if (m.aktuell === false && m.von && m.bis) box.append(el("p", `${monatJahr(m.von)} – ${monatJahr(m.bis)}`, "muted"));
+  if (m.kontakt_wert) {
+    const link = el("a", m.kontakt_wert);
+    link.href = (m.kontakt_art === "telefon" ? "tel:" : "mailto:") + m.kontakt_wert;
+    box.append(link);
+  }
   return box;
 }
 
-// Punkte auf der Karte: gold = aktueller Standort, blau = vorheriger Karriereschritt
-const pin = (art, groesse) =>
-  L.divIcon({
+function popup(eintraege) {
+  const box = el("div", null, "map-popup");
+  const aktuell = eintraege.filter((m) => m.aktuell !== false);
+  const frueher = eintraege.filter((m) => m.aktuell === false);
+  const nachName = (a, b) => a.name.localeCompare(b.name, "de");
+  const stadt = (aktuell[0] || frueher[0]).stadt;
+  box.append(el("p", eintraege.length > 1 ? `${stadt} · ${eintraege.length} Einträge` : stadt, "map-popup-ort"));
+  const liste = el("div", null, "map-popup-liste");
+  if (aktuell.length) {
+    if (frueher.length) liste.append(el("p", "Leben hier", "map-popup-label"));
+    aktuell.sort(nachName).forEach((m) => liste.append(eintrag(m)));
+  }
+  if (frueher.length) {
+    liste.append(el("p", "Waren früher hier", "map-popup-label"));
+    frueher.sort(nachName).forEach((m) => liste.append(eintrag(m)));
+  }
+  box.append(liste);
+  return box;
+}
+
+// Punkte auf der Karte: gold = jemand lebt aktuell dort, blau = nur vorherige Karriereschritte;
+// bei mehreren Einträgen steht die Anzahl im Punkt
+function pin(aktuell, anzahl) {
+  const groesse = anzahl > 1 ? (anzahl > 9 ? 34 : 30) : aktuell ? 22 : 16;
+  return L.divIcon({
     className: "",
-    html: `<span class="pin pin--${art}"></span>`,
+    html: `<span class="pin pin--${aktuell ? "aktuell" : "frueher"}${anzahl > 1 ? " pin--gruppe" : ""}">${anzahl > 1 ? anzahl : ""}</span>`,
     iconSize: [groesse, groesse],
     iconAnchor: [groesse / 2, groesse / 2],
     popupAnchor: [0, -groesse / 2],
   });
-const PIN_AKTUELL = pin("aktuell", 22);
-const PIN_FRUEHER = pin("frueher", 16);
+}
 
 async function ladeKarte() {
   if (!ich || !ich.darfKarte) return;
@@ -625,15 +643,22 @@ async function ladeKarte() {
     return;
   }
   markerLayer.clearLayers();
+  const orte = new Map();
   data.forEach((m) => {
-    const [dLat, dLng] = versatz(m.id);
-    const aktuell = m.aktuell !== false;
-    L.marker([m.lat + dLat, m.lng + dLng], {
-      icon: aktuell ? PIN_AKTUELL : PIN_FRUEHER,
-      zIndexOffset: aktuell ? 1000 : 0, // aktuelle Standorte liegen oben
-      title: aktuell ? m.name : `${m.name} (früher)`,
+    const k = ortSchluessel(m);
+    if (!orte.has(k)) orte.set(k, []);
+    orte.get(k).push(m);
+  });
+  orte.forEach((eintraege) => {
+    const aktuell = eintraege.some((m) => m.aktuell !== false);
+    const erster = eintraege.find((m) => m.aktuell !== false) || eintraege[0];
+    const namen = eintraege.length > 1 ? `${erster.stadt}: ${eintraege.length} Einträge` : erster.name;
+    L.marker([erster.lat, erster.lng], {
+      icon: pin(aktuell, eintraege.length),
+      zIndexOffset: (aktuell ? 1000 : 0) + eintraege.length,   // aktuelle Standorte und größere Gruppen liegen oben
+      title: namen,
     })
-      .bindPopup(popup(m))
+      .bindPopup(popup(eintraege), { maxWidth: 300 })
       .addTo(markerLayer);
   });
   $("#karte-leer").hidden = data.length > 0;

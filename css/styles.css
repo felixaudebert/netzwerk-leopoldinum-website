@@ -795,8 +795,31 @@ p:last-child { margin-bottom: 0; }
 }
 .tabs button[aria-selected="true"] { border-bottom-color: var(--gold); color: var(--black); }
 #karte { height: min(70vh, 560px); border-radius: var(--radius); border: 1px solid var(--line); margin-top: 16px; z-index: 0; }
+/* Leaflet an das Design der Webseite anpassen (Schrift, Farben, Rundungen) */
+#karte.leaflet-container { font-family: var(--font-body); color: var(--ink); }
+#karte .leaflet-popup-content-wrapper { border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); color: var(--ink); }
+#karte .leaflet-popup-content { margin: 16px 20px; font-size: 15px; line-height: 1.5; }
+#karte .leaflet-popup-content strong { font-family: var(--font-head); font-weight: 600; font-size: 16px; color: var(--ink); }
+#karte .leaflet-popup-content a { color: var(--blue); text-decoration-color: var(--gold); text-underline-offset: 3px; }
+#karte .leaflet-popup-content a:hover { color: var(--gold-dark); }
+#karte .leaflet-popup-close-button { color: var(--ink); font-size: 20px; top: 6px; right: 6px; }
+#karte .leaflet-popup-close-button:hover { color: var(--gold-dark); }
+#karte .leaflet-bar { border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); overflow: hidden; }
+#karte .leaflet-bar a { color: var(--blue); font-family: var(--font-head); }
+#karte .leaflet-bar a:hover { background: var(--paper); color: var(--gold-dark); }
+#karte .leaflet-control-attribution { font-family: var(--font-body); }
+#karte .leaflet-control-attribution a { color: var(--blue); }
 .map-popup p { margin: 4px 0; }
-.map-popup .map-popup-label { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--blue); }
+.map-popup .map-popup-label { font: 600 12px var(--font-head); letter-spacing: .1em; text-transform: uppercase; color: var(--gold-dark); margin: 12px 0 2px; }
+.map-popup .map-popup-ort { font: 600 18px var(--font-head); color: var(--blue); margin: 0 0 8px; padding: 0 20px 8px 0; border-bottom: 2px solid var(--gold); }
+.map-popup-liste { max-height: 260px; overflow-y: auto; padding-right: 4px; }
+.map-popup-liste .map-popup-label:first-child { margin-top: 0; }
+.map-eintrag { padding: 8px 0; }
+.map-eintrag + .map-eintrag { border-top: 1px solid var(--line); }
+#karte .map-eintrag p { margin: 0; }
+.map-eintrag { line-height: 1.4; }
+.map-eintrag strong { display: block; margin-bottom: 2px; }
+.map-eintrag .muted { font-size: 13px; }
 
 /* Punkte auf der Karte: gold = aktuell, blau = vorheriger Karriereschritt */
 .pin {
@@ -808,10 +831,16 @@ p:last-child { margin-bottom: 0; }
 }
 .pin--aktuell { background: var(--gold); }
 .pin--frueher { background: var(--blue); border-width: 2px; opacity: .9; }
+.pin--gruppe {
+  display: flex; align-items: center; justify-content: center;
+  font: 700 13px/1 var(--font-head); color: var(--white); opacity: 1;
+}
+.pin--aktuell.pin--gruppe { color: var(--black); }
 .karte-legende { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0 0; font-size: 15px; }
 .karte-legende > span { display: inline-flex; align-items: center; gap: 8px; }
 .karte-legende .pin { width: 16px; height: 16px; }
 .karte-legende .pin--frueher { width: 12px; height: 12px; }
+.karte-legende .karte-legende-zahl { width: 22px; height: 22px; font-size: 11px; }
 
 /* Profil: vorherige Karriereschritte */
 .karriere-titel { font-size: 20px; color: var(--blue); margin: 8px 0 16px; }
