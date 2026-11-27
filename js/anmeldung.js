@@ -132,10 +132,23 @@ form.addEventListener("submit", async (event) => {
     );
     return;
   }
+  const email = text("email");
   form.reset();
   anschriftGeaendert = inhaberGeaendert = false;
-  showStatus(
-    "Danke für deinen Mitgliedsantrag! Bitte bestätige jetzt deine E-Mail-Adresse über den Link, den wir dir geschickt haben. Danach kannst du dich im Mitgliederbereich einloggen – der Vorstand schaltet dich dort frei.",
-    "success"
-  );
+  showStatus("Danke für deinen Mitgliedsantrag! Bitte bestätige jetzt deine E-Mail-Adresse über den Link, den wir dir geschickt haben.", "success");
+  danke.querySelector("#antrag-danke-email").textContent = email;
+  danke.showModal();
+});
+
+// Hinweis nach dem Absenden: nächste Schritte + zurück zum Seitenanfang
+const danke = document.getElementById("antrag-danke");
+const zurueck = () => {
+  if (danke.open) danke.close();
+  history.replaceState(null, "", location.pathname);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+document.getElementById("antrag-danke-zurueck").addEventListener("click", zurueck);
+danke.addEventListener("cancel", (e) => {   // Esc-Taste: ebenfalls nach oben
+  e.preventDefault();
+  zurueck();
 });

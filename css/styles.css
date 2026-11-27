@@ -464,6 +464,11 @@ p:last-child { margin-bottom: 0; }
 .fa-dialog h2 { font-size: 26px; color: var(--blue); margin-bottom: 4px; }
 .fa-dialog .stack { margin-bottom: 0; }
 .fa-dialog .notice { margin: 0; }
+.antrag-danke { text-align: left; }
+.antrag-danke h2 { margin-bottom: 12px; }
+.antrag-danke p { margin: 0 0 12px; }
+.antrag-schritte { margin: 0 0 16px; padding-left: 22px; display: grid; gap: 10px; }
+.antrag-danke .btn { width: 100%; margin-top: 8px; }
 
 .fa-lightbox {
   width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;

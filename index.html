@@ -379,6 +379,22 @@
             <p id="anmelde-status" class="form-status" role="status" aria-live="polite"></p>
           </div>
         </form>
+
+        <!-- Erscheint nach dem Absenden des Antrags -->
+        <dialog class="fa-dialog antrag-danke" id="antrag-danke" aria-labelledby="antrag-danke-titel">
+          <h2 id="antrag-danke-titel">Danke für deinen Mitgliedsantrag!</h2>
+          <p>Schön, dass du dabei sein möchtest. So geht es jetzt weiter:</p>
+          <ol class="antrag-schritte">
+            <li><strong>E-Mail-Adresse bestätigen:</strong> Wir haben dir eine E-Mail an <strong id="antrag-danke-email"></strong>
+              geschickt. Bitte klicke auf den Link darin (ggf. im Spam-Ordner nachsehen).</li>
+            <li><strong>Antrag wird geprüft:</strong> Der Vorstand sieht sich deinen Antrag an und nimmt dich in den Verein auf.
+              Das kann einige Tage dauern – wir bitten um etwas Geduld.</li>
+            <li><strong>Freischaltung:</strong> Sobald du freigeschaltet bist, bekommst du eine E-Mail. Dann meldest du dich im
+              Mitgliederbereich mit deiner E-Mail-Adresse und deinem Passwort an.</li>
+          </ol>
+          <p class="muted">Fragen? Schreib uns an <a href="mailto:info@netzwerk-leopoldinum.de">info@netzwerk-leopoldinum.de</a>.</p>
+          <button type="button" class="btn btn-gold" id="antrag-danke-zurueck" autofocus>Zurück zur Startseite</button>
+        </dialog>
       </div>
     </section>
 
