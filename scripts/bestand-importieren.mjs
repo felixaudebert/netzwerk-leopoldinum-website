@@ -104,7 +104,6 @@ for (const m of mitglieder) {
       strasse: `${m.strasse} ${m.hausnr}`.trim(),
       plz: m.plz,
       ort: m.ort,
-      foto_einwilligung: false,
       sepa_mandat_am: null,
     }),
   });

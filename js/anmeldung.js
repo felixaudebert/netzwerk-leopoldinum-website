@@ -116,7 +116,6 @@ form.addEventListener("submit", async (event) => {
         iban: data.get("iban").replace(/\s/g, "").toUpperCase(),
         sepa_mandat: data.get("sepa_mandat") === "on",
         einwilligung: data.get("einwilligung") === "on",
-        foto_einwilligung: data.get("foto_einwilligung") === "on",
         nachricht: text("nachricht") || null,
       },
     },

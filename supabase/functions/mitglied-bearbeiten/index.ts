@@ -124,7 +124,6 @@ Deno.serve(async (req) => {
       strasse: text(d.strasse, 200, "Straße"),
       plz,
       ort: text(d.ort, 100, "Ort"),
-      foto_einwilligung: jaNein(d.foto_einwilligung),
       beitrag_euro: beitrag,
       kontoinhaber: text(d.kontoinhaber, 140, "Kontoinhaber"),
       kontoinhaber_anschrift: text(d.kontoinhaber_anschrift, 300, "Anschrift des Kontoinhabers"),

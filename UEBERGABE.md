@@ -71,7 +71,7 @@ Nicht geheim (stehen bewusst im Code): Supabase-Adresse und der öffentliche „
 | Tabelle | Inhalt | Wer darf was |
 |---|---|---|
 | `mitglieder` | Profil je Konto (Name, Rolle, Jahrgang, Stadt, Koordinaten, Kartenfreigabe, Freischaltung) | Mitglied: eigenes lesen/ändern · Vorstand: alle lesen |
-| `mitglieder_privat` | Antragsdaten: Geburtsdatum, Adresse, Beitrag, **IBAN/SEPA-Mandat**, Foto-Einwilligung | Mitglied: eigenes lesen · Vorstand: alle lesen |
+| `mitglieder_privat` | Antragsdaten: Geburtsdatum, Adresse, Beitrag, **IBAN/SEPA-Mandat** (Spalte `foto_einwilligung` wird seit 11/2026 nicht mehr abgefragt) | Mitglied: eigenes lesen · Vorstand: alle lesen |
 | `karte_eintraege` | Kartenpunkte, die der Vorstand von Hand einträgt (Personen ohne Konto) | nur Vorstand |
 | `veranstaltungen` | „Aktuelles“ und Archiv | alle lesen · Vorstand schreiben |
 | `anmeldungen` | **Altlast** aus der ersten Version (vor den Benutzerkonten), wird nicht mehr benutzt | ☐ prüfen, ob leer, dann löschen |
@@ -209,7 +209,7 @@ Login unter **mitglieder.html** mit info@netzwerk-leopoldinum.de.
 | **Mitglied endgültig löschen** (Austritt) | Reiter **Mitgliederliste** → „Details“ → „Mitglied löschen“ (löscht Konto, Profil, Antragsdaten und Karriereschritte; vorher CSV-Sicherung für die Aufbewahrungspflichten). Notfalls: Supabase → Authentication → Users → Nutzer löschen |
 
 „Aktuelles“ zeigt die drei neuesten Veranstaltungen mit Häkchen „Startseite“; alle bleiben im Archiv
-(veranstaltungen.html). Fotos mit erkennbaren Personen nur mit Foto-Einwilligung hochladen.
+(veranstaltungen.html). Fotos von Veranstaltungen: Hinweis in der Einladung bzw. vor Ort („Es wird fotografiert“); stehen einzelne Personen im Mittelpunkt, diese vorher fragen; Widersprüche umsetzen (siehe Datenschutzerklärung).
 
 ---
 

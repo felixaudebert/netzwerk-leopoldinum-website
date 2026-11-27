@@ -1502,7 +1502,6 @@ function mlDetails(m) {
       ["Einwilligung Datenverarbeitung (Antrag)", jaNein(m.einwilligung)],
       ["Datenschutzerklärung akzeptiert", m.datenschutz_akzeptiert_am ? `Ja, am ${datumDe(m.datenschutz_akzeptiert_am.slice(0, 10))}` : "Noch nicht"],
       ["Entscheidung zur Karte", m.karte_entschieden_am ? `Getroffen am ${datumDe(m.karte_entschieden_am.slice(0, 10))}` : "Noch nicht"],
-      ["Fotos und Videos", p ? jaNein(p.foto_einwilligung) : null],
       ["Auf der Mitgliederkarte", m.auf_karte ? `Ja (Kontakt: ${m.kontakt === "telefon" ? "Telefon" : "E-Mail"})` : "Nein"],
       ["Nachricht bei Anmeldung", m.nachricht],
     ])
@@ -1593,7 +1592,6 @@ function mlFormular(m = null) {
       ...(neu ? [] : [haken("vorstandszugang", "Vorstandszugang", m.vorstandszugang,
         "– Vereinsverwaltung: Zugang zum Vorstandsbereich mit allen Mitgliederdaten")]),
       haken("einwilligung", "Einwilligung Datenverarbeitung liegt vor", m.einwilligung, neu ? "(auf dem Papierantrag unterschrieben)" : ""),
-      haken("foto_einwilligung", "Foto-Einwilligung liegt vor", p.foto_einwilligung),
       ...(neu ? [haken("einladen", "Einladung zum Website-Zugang gleich per E-Mail senden", true,
         "– das Mitglied legt darüber sein Passwort fest und entscheidet über Datenschutz und Karte")] : []))
   );
@@ -1609,7 +1607,7 @@ function mlFormular(m = null) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const daten = Object.fromEntries(new FormData(form));
-    ["freigeschaltet", "vorstandszugang", "einwilligung", "foto_einwilligung", "einladen"]
+    ["freigeschaltet", "vorstandszugang", "einwilligung", "einladen"]
       .forEach((n) => form.elements[n] && (daten[n] = form.elements[n].checked));
     if (neu) return mlAnlegen(form, daten, speichern, meldung);
     if (daten.vorstandszugang && !m.vorstandszugang &&
@@ -1764,7 +1762,7 @@ function mlZugangZelle(m) {
 function mlCsv(liste, dateiname) {
   const spalten = ["Vorname", "Nachname", "E-Mail", "Telefon", "Geburtsdatum", "Straße", "PLZ", "Ort", "Ich bin",
     "Abiturjahrgang", "Beschäftigung", "Jahresbeitrag", "Kontoinhaber", "Anschrift Kontoinhaber", "Kreditinstitut",
-    "IBAN", "BIC", "SEPA-Mandat am", "Mitglied seit", "Im System seit", "Freigeschaltet", "Website-Zugang", "Foto-Einwilligung", "Auf der Karte"];
+    "IBAN", "BIC", "SEPA-Mandat am", "Mitglied seit", "Im System seit", "Freigeschaltet", "Website-Zugang", "Auf der Karte"];
   const zeilen = liste.map((m) => {
     const p = mlPrivat(m) || {};
     return [m.vorname, m.nachname, m.email, m.telefon, p.geburtsdatum && datumDe(p.geburtsdatum), p.strasse, p.plz, p.ort,
@@ -1772,7 +1770,7 @@ function mlCsv(liste, dateiname) {
       p.kontoinhaber, p.kontoinhaber_anschrift, p.kreditinstitut, p.iban, p.bic,
       p.sepa_mandat_am && datumDe(p.sepa_mandat_am.slice(0, 10)), m.mitglied_seit && datumDe(m.mitglied_seit),
       datumDe(m.created_at.slice(0, 10)), jaNein(m.freigeschaltet),
-      !m.zugang_offen ? "eingerichtet" : m.zugang_eingeladen_am ? "eingeladen" : "noch nicht freigeschaltet", p.foto_einwilligung == null ? "" : jaNein(p.foto_einwilligung), jaNein(m.auf_karte)];
+      !m.zugang_offen ? "eingerichtet" : m.zugang_eingeladen_am ? "eingeladen" : "noch nicht freigeschaltet", jaNein(m.auf_karte)];
   });
   const zelle = (v) => {
     const s = v == null ? "" : String(v);

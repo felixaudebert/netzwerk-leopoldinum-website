@@ -59,7 +59,6 @@ Deno.serve(async (req) => {
     ] },
     { titel: "Einwilligungen", zeilen: [
       ["Vereinsverwaltung und E-Mail-Informationen", m.einwilligung ? "Ja" : "Nein"],
-      ["Fotos und Videos", p.foto_einwilligung ? "Ja" : "Nein"],
     ] },
     { titel: "Nachricht", zeilen: [["Nachricht an den Vorstand", m.nachricht ?? "–"]] },
   ];
