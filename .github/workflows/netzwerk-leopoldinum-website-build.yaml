@@ -34,6 +34,14 @@ jobs:
 #          MY_SECRET_ENV_VAR: ${{ secrets.MY_SECRET }} # here you can find information how to create secrets: https://docs.github.com/en/actions/security-guides/encrypted-secrets
         run: mkdir -p public && cp -r *.html *.txt sitemap.xml css js assets public/
 
+      # Eigene Skripte und Styles mit Versionsnummer verlinken (z. B. js/main.js?v=1a2b3c4d), damit Browser
+      # nach jeder Veröffentlichung sofort die neue Fassung laden statt einer alten aus dem Zwischenspeicher
+      - name: Versionsnummer an js/ und css/ anhängen
+        run: |
+          V="${GITHUB_SHA::8}"
+          sed -i -E "s#((src|href)=\"(js|css)/[^\"?]+)\"#\1?v=${V}\"#g" public/*.html
+          grep -c "?v=${V}" public/*.html || true
+
 # Please do not touch the following action
       - name: Store deployment content
         uses: ionos-deploy-now/artifact-action@v1

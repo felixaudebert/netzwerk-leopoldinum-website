@@ -164,6 +164,8 @@ Alle Skripte können gefahrlos erneut ausgeführt werden.
 - **Wichtig:** Der Build kopiert nur eine feste Liste von Dateien
   (`.github/workflows/netzwerk-leopoldinum-website-build.yaml`, Zeile `cp -r …`).
   **Neue HTML-Seiten müssen dort ergänzt werden**, sonst fehlen sie online.
+- Beim Build bekommen alle Verweise auf `js/…` und `css/…` in den HTML-Seiten automatisch `?v=<Commit>` angehängt.
+  So laden Browser nach jeder Veröffentlichung die neue Fassung (IONOS schickt keine Cache-Angaben mit).
 - Die beiden anderen Workflow-Dateien stammen von IONOS und sollen nicht bearbeitet werden.
 - **`supabase-wachhalten.yaml`** (eigene Datei): fragt jeden Montag die Tabelle `veranstaltungen` ab,
   damit das kostenlose Supabase-Projekt nicht wegen Inaktivität pausiert. Kommt eine Fehler-Mail von

@@ -18,7 +18,7 @@ let markerLayer = null;
 
 // ---------- Hilfen ----------
 const zeigeView = (name) => {
-  ["laden", "login", "passwort", "einrichtung", "bereich"].forEach((v) => {
+  ["laden", "login", "passwort", "einrichtung", "wartend", "bereich"].forEach((v) => {
     $("#view-" + v).hidden = v !== name;
   });
 };
@@ -306,6 +306,12 @@ async function ladeBereich() {
   // Dann gibt es nur dieses Formular – auch für Vorstandsmitglieder mit eigenem Konto, nicht für info@.
   ich.einrichtungOffen = !ich.infoKonto && (!ich.datenschutz_akzeptiert_am || !ich.karte_entschieden_am);
   if (ich.einrichtungOffen) return zeigeEinrichtung();
+
+  // Noch nicht freigeschaltet: nur der Hinweis „Antrag wird geprüft“ – kein Profil, keine Karte
+  if (!ich.darfKarte && !ich.infoKonto) {
+    $("#wartend-name").textContent = ich.vorname || "";
+    return zeigeView("wartend");
+  }
 
   zeigeView("bereich");
   if (ich.vorstand) zaehleWartendeFotos();
