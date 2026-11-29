@@ -199,6 +199,16 @@
           <a class="btn btn-gold" href="index.html">Zur Startseite</a>
         </div>
 
+        <!-- Gastzugang abgelaufen -->
+        <div id="view-abgelaufen" class="auth-box" hidden>
+          <h1>Dein Gastzugang ist abgelaufen</h1>
+          <p>Hallo <span id="abgelaufen-name"></span>, dein Gastzugang zum Mitgliederbereich galt bis zum
+            <strong id="abgelaufen-datum"></strong>. Schön, dass du dabei warst!</p>
+          <p>Wenn du Mitglied werden oder deinen Zugang verlängern möchtest, schreib uns an
+            <a href="mailto:info@netzwerk-leopoldinum.de">info@netzwerk-leopoldinum.de</a>.</p>
+          <a class="btn btn-gold" href="index.html">Zur Startseite</a>
+        </div>
+
         <!-- Bereich für eingeloggte Mitglieder -->
         <div id="view-bereich" hidden>
           <div class="members-head">
@@ -210,10 +220,16 @@
             Du kannst dein Profil schon jetzt ausfüllen.
           </p>
 
+          <p class="notice" id="hinweis-gast" hidden>
+            Du hast einen <strong>Gastzugang bis zum <span id="gast-bis"></span></strong>. Wenn du danach dabei bleiben möchtest,
+            werde gern Mitglied – schreib uns einfach an <a href="mailto:info@netzwerk-leopoldinum.de">info@netzwerk-leopoldinum.de</a>.
+          </p>
+
           <!-- Reiterleiste nur im Vorstandsbereich (Header „Vorstand“); die Karte sieht für alle gleich aus -->
           <nav class="tabs" role="tablist" aria-label="Vorstandsbereich" hidden>
             <button type="button" role="tab" data-tab="vorstand" class="nur-vorstand" hidden>Freischaltungen</button>
             <button type="button" role="tab" data-tab="mitgliederliste" class="nur-vorstand" hidden>Mitgliederliste</button>
+            <button type="button" role="tab" data-tab="gaeste" class="nur-vorstand" hidden>Gastzugänge</button>
             <button type="button" role="tab" data-tab="kartenpunkte" class="nur-vorstand" hidden>Kartenpunkte</button>
             <button type="button" role="tab" data-tab="veranstaltungen" class="nur-vorstand" hidden>Veranstaltungen</button>
             <button type="button" role="tab" data-tab="jahresberichte" class="nur-vorstand" hidden>Jahresberichte</button>
@@ -391,6 +407,56 @@
                   <tr><th>Name</th><th>E-Mail</th><th>Angaben</th><th>Angemeldet</th><th>Status</th><th></th></tr>
                 </thead>
                 <tbody id="vorstand-liste"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Vorstand: befristete Gastzugänge für Interessierte -->
+          <div class="tab-panel" data-panel="gaeste" hidden>
+            <p class="muted">Gäste sind Interessierte, die den Mitgliederbereich eine Zeit lang ausprobieren dürfen. Sie sehen bis zum
+              Ablaufdatum alles, was Mitglieder sehen, und können sich selbst auf der Karte eintragen. Danach ist der Zugang automatisch
+              gesperrt und ihr Kartenpunkt verschwindet. Gäste zählen nicht als Mitglieder und stehen nicht in der Mitgliederliste.</p>
+            <form id="gast-form" class="signup-form admin-form">
+              <h2 class="form-section field--full">Neuer Gastzugang</h2>
+              <div class="field">
+                <label for="g-vorname">Vorname *</label>
+                <input id="g-vorname" name="vorname" type="text" maxlength="100" required>
+              </div>
+              <div class="field">
+                <label for="g-nachname">Nachname *</label>
+                <input id="g-nachname" name="nachname" type="text" maxlength="100" required>
+              </div>
+              <div class="field">
+                <label for="g-email">E-Mail-Adresse *</label>
+                <input id="g-email" name="email" type="email" maxlength="200" required>
+              </div>
+              <div class="field">
+                <label for="g-bis">Zugang bis *</label>
+                <input id="g-bis" name="bis" type="date" required>
+              </div>
+              <div class="field field--full">
+                <label for="g-notiz">Notiz (nur für den Vorstand)</label>
+                <input id="g-notiz" name="notiz" type="text" maxlength="300" placeholder="z. B. „Interessiert, beim Berufsorientierungstag kennengelernt“">
+              </div>
+              <div class="field field--full field--check">
+                <input id="g-einladen" name="einladen" type="checkbox" checked>
+                <label for="g-einladen">Einladung mit Passwort-Link gleich per E-Mail verschicken</label>
+              </div>
+              <div class="field--full form-actions">
+                <button type="submit" class="btn btn-gold">Gastzugang anlegen</button>
+                <p class="form-status" role="status" aria-live="polite"></p>
+              </div>
+            </form>
+
+            <h2 class="admin-subhead">Gastzugänge</h2>
+            <p class="muted">Möchte ein Gast Mitglied werden: Gastzugang löschen – danach kann die Person den Mitgliedsantrag mit
+              derselben E-Mail-Adresse stellen (oder du legst sie in der Mitgliederliste von Hand an).</p>
+            <div class="table-wrap">
+              <table class="members-table">
+                <thead>
+                  <tr><th>Name</th><th>E-Mail</th><th>Notiz</th><th>Zugang bis</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody id="gaeste-liste"></tbody>
               </table>
             </div>
           </div>

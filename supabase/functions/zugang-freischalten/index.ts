@@ -1,6 +1,8 @@
 // Netzwerk Leopoldinum – Website-Zugang für ein (Bestands-)Mitglied freischalten (nur der Vorstand)
 // Erstellt einen persönlichen Einladungslink (30 Tage gültig) und schickt ihn per E-Mail an das Mitglied.
 // Über den Link legt das Mitglied sein Passwort fest (Edge Function "zugang-aktivieren").
+// Gäste (gast_bis gesetzt, siehe ../../15_gastzugang.sql) bekommen einen eigenen Text mit Ablaufdatum;
+// ihr Link gilt höchstens bis zum Ende des Gastzugangs.
 //
 // Bereitstellen MIT Login-Prüfung: supabase functions deploy zugang-freischalten
 // Secrets: SMTP_PASS (wie antrag-mail); automatisch vorhanden: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
@@ -47,13 +49,18 @@ Deno.serve(async (req) => {
 
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: m, error: e1 } = await admin
-    .from("mitglieder").select("id, email, vorname, zugang_offen").eq("id", id).single();
+    .from("mitglieder").select("id, email, vorname, zugang_offen, gast_bis").eq("id", id).single();
   if (e1 || !m) return antwort(404, { fehler: "Mitglied nicht gefunden." });
   if (!m.zugang_offen) return antwort(400, { fehler: "Dieses Mitglied hat bereits einen Website-Zugang." });
+  const gastBis = m.gast_bis ? new Date(m.gast_bis) : null;
+  if (gastBis && gastBis <= new Date()) {
+    return antwort(400, { fehler: "Dieser Gastzugang ist abgelaufen. Bitte zuerst verlängern." });
+  }
 
   // Persönlicher Link: nur der Hash wird gespeichert; eine neue Einladung macht die alte ungültig
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const gueltigBis = new Date(Date.now() + GUELTIG_TAGE * 24 * 60 * 60 * 1000);
+  let gueltigBis = new Date(Date.now() + GUELTIG_TAGE * 24 * 60 * 60 * 1000);
+  if (gastBis && gastBis < gueltigBis) gueltigBis = gastBis;
   const { error: e2 } = await admin.from("zugang_einladungen").upsert({
     mitglied_id: id,
     token_hash: await sha256(token),
@@ -68,7 +75,7 @@ Deno.serve(async (req) => {
 
   const link = `${SEITE}/mitglieder.html?zugang=${token}`;
   const bis = gueltigBis.toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" });
-  const text = `Hallo ${m.vorname || ""},
+  const textMitglied = `Hallo ${m.vorname || ""},
 
 ab sofort steht dir der Mitgliederbereich auf der Webseite des Netzwerk Leopoldinum offen –
 mit der Mitgliederkarte, dem Leo-Kalender, dem Fotoarchiv und den Jahresberichten.
@@ -84,6 +91,27 @@ Wenn du Fragen hast, antworte einfach auf diese E-Mail.
 Viele Grüße
 der Vorstand des Netzwerk Leopoldinum e.V.
 `;
+  const tag = (d: Date) => d.toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" });
+  const textGast = `Hallo ${m.vorname || ""},
+
+schön, dass du das Netzwerk Leopoldinum kennenlernen möchtest! Wir haben dir einen Gastzugang
+zum Mitgliederbereich unserer Webseite eingerichtet – mit der Mitgliederkarte, dem Leo-Kalender,
+dem Fotoarchiv und den Jahresberichten. Auf der Karte kannst du dich auch selbst eintragen.
+
+Dein Gastzugang gilt bis zum ${gastBis ? tag(gastBis) : ""}.
+
+Lege über diesen persönlichen Link dein eigenes Passwort fest:
+${link}
+
+Der Link ist bis zum ${bis} gültig. Danach meldest du dich unter ${SEITE}/mitglieder.html
+mit deiner E-Mail-Adresse (${m.email}) und deinem Passwort an.
+
+Wenn du Mitglied werden möchtest, antworte einfach auf diese E-Mail – wir freuen uns!
+
+Viele Grüße
+der Vorstand des Netzwerk Leopoldinum e.V.
+`;
+  const text = gastBis ? textGast : textMitglied;
 
   try {
     const transport = nodemailer.createTransport({
@@ -96,7 +124,8 @@ der Vorstand des Netzwerk Leopoldinum e.V.
       from: `Netzwerk Leopoldinum <${INFO}>`,
       to: m.email,
       replyTo: INFO,
-      subject: "Dein Zugang zum Mitgliederbereich des Netzwerk Leopoldinum",
+      subject: gastBis ? "Dein Gastzugang zum Mitgliederbereich des Netzwerk Leopoldinum"
+        : "Dein Zugang zum Mitgliederbereich des Netzwerk Leopoldinum",
       text,
     });
   } catch (fehler) {

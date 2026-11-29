@@ -17,8 +17,10 @@ let karte = null;      // Leaflet-Karte
 let markerLayer = null;
 
 // ---------- Hilfen ----------
+// Zeitpunkt (ISO) als deutsches Datum, z. B. „28.12.2026“
+const datumZeit = (iso) => new Date(iso).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" });
 const zeigeView = (name) => {
-  ["laden", "login", "passwort", "einrichtung", "wartend", "bereich"].forEach((v) => {
+  ["laden", "login", "passwort", "einrichtung", "wartend", "abgelaufen", "bereich"].forEach((v) => {
     $("#view-" + v).hidden = v !== name;
   });
 };
@@ -292,7 +294,10 @@ async function ladeBereich() {
   const { data: vorstand } = await sb.rpc("ist_vorstand");
   ich.vorstand = vorstand === true;
   ich.infoKonto = (ich.email || "").toLowerCase() === INFO_KONTO;   // Vereinskonto ohne eigenes Profil
-  ich.darfKarte = ich.freigeschaltet || ich.vorstand;
+  // Gastzugang (siehe supabase/15_gastzugang.sql): nach dem Ablaufdatum gesperrt – das prüft auch die Datenbank
+  ich.gast = !!ich.gast_bis;
+  ich.gastAbgelaufen = ich.gast && new Date(ich.gast_bis) <= new Date();
+  ich.darfKarte = (ich.freigeschaltet && !ich.gastAbgelaufen) || ich.vorstand;
   // Header-Punkt „Vorstand“ auf allen Seiten zeigen (js/main.js liest das; die Daten selbst schützt die Datenbank)
   try {
     if (ich.vorstand) localStorage.setItem("nl-vorstand", "1");
@@ -301,6 +306,12 @@ async function ladeBereich() {
   // Das Vereinskonto info@ hat kein eigenes Profil (Vorstandsmitglieder mit eigenem Konto schon)
   window.navOhneProfil = ich.infoKonto;
   window.navAktualisieren?.();
+
+  if (ich.gastAbgelaufen && !ich.vorstand) {
+    $("#abgelaufen-name").textContent = ich.vorname || "";
+    $("#abgelaufen-datum").textContent = datumZeit(ich.gast_bis);
+    return zeigeView("abgelaufen");
+  }
 
   // Ersteinrichtung noch offen (Datenschutz nicht bestätigt oder keine Entscheidung zur Karte)?
   // Dann gibt es nur dieses Formular – auch für Vorstandsmitglieder mit eigenem Konto, nicht für info@.
@@ -317,6 +328,8 @@ async function ladeBereich() {
   if (ich.vorstand) zaehleWartendeFotos();
   $("#hallo-name").textContent = ich.infoKonto ? "Vorstand" : ich.vorname || "";
   $("#hinweis-wartend").hidden = ich.darfKarte;
+  $("#hinweis-gast").hidden = !ich.gast;
+  if (ich.gast) $("#gast-bis").textContent = datumZeit(ich.gast_bis);
   document.querySelectorAll(".nur-vorstand").forEach((b) => (b.hidden = !ich.vorstand));
   fuelleProfil();
   // „Karte“ und „Mein Profil“ im Menü führen zu mitglieder.html#karte bzw. #profil
@@ -335,7 +348,7 @@ function tabAusHash() {
 }
 
 // Reiter des Vorstandsbereichs (Header „Vorstand“)
-const VORSTANDS_REITER = ["vorstand", "mitgliederliste", "kartenpunkte", "veranstaltungen", "jahresberichte", "fotoarchiv", "leotermine"];
+const VORSTANDS_REITER = ["vorstand", "mitgliederliste", "gaeste", "kartenpunkte", "veranstaltungen", "jahresberichte", "fotoarchiv", "leotermine"];
 
 function zeigeTab(name) {
   const imVorstand = VORSTANDS_REITER.includes(name);
@@ -356,6 +369,7 @@ function zeigeTab(name) {
   });
   if (name === "karte") ladeKarte();
   if (name === "vorstand") ladeVorstand();
+  if (name === "gaeste") ladeGaeste();
   if (name === "kartenpunkte") ladePunkte();
   if (name === "veranstaltungen") ladeEvents();
   if (name === "jahresberichte") ladeBerichte();
@@ -669,6 +683,7 @@ async function ladeVorstand() {
   const { data, error } = await sb
     .from("mitglieder")
     .select("id, created_at, email, vorname, nachname, rolle, jahrgang, nachricht, taetigkeit, freigeschaltet")
+    .is("gast_bis", null)   // Gäste haben einen eigenen Reiter
     .order("freigeschaltet", { ascending: true })
     .order("created_at", { ascending: false });
   if (error) {
@@ -1434,6 +1449,7 @@ async function ladeMitgliederliste() {
   const { data, error } = await sb
     .from("mitglieder")
     .select("*, mitglieder_privat(*)")
+    .is("gast_bis", null)   // Gäste stehen im Reiter „Gastzugänge“
     .order("nachname", { ascending: true, nullsFirst: false });
   if (error) {
     console.error(error);
@@ -1867,6 +1883,123 @@ loeschForm.addEventListener("submit", async (e) => {
   mlZuLoeschen = null;
   await ladeMitgliederliste();
   $("#ml-anzahl").textContent = `${mlName(m)} wurde gelöscht. ` + $("#ml-anzahl").textContent;
+});
+
+// ---------- Vorstand: Gastzugänge (Edge Function "gast-zugang", Einladung über "zugang-freischalten") ----------
+const gastForm = $("#gast-form");
+const GAST_MONATE = 1;   // Vorschlag für „Zugang bis“
+
+// Datum als JJJJ-MM-TT (lokal), n Monate nach "ab"
+const inMonaten = (n, ab = new Date()) => {
+  const d = new Date(ab);
+  d.setMonth(d.getMonth() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+function gastStatus(g) {
+  if (new Date(g.gast_bis) <= new Date()) return ["Abgelaufen", "badge badge--wait"];
+  if (!g.zugang_offen) return [g.auf_karte ? "Aktiv, auf der Karte" : "Aktiv", "badge badge--ok"];
+  if (g.zugang_eingeladen_am) return [`Eingeladen am ${datumZeit(g.zugang_eingeladen_am)}`, "badge"];
+  return ["Noch nicht eingeladen", "badge badge--wait"];
+}
+
+async function gastEinladen(g) {
+  const { data, error } = await sb.functions.invoke("zugang-freischalten", { body: { id: g.id } });
+  return error || !data?.ok ? await funktionsFehler(error, "Die Einladung konnte nicht verschickt werden.") : null;
+}
+
+async function ladeGaeste() {
+  if (!gastForm.bis.value) gastForm.bis.value = inMonaten(GAST_MONATE);
+  const tbody = $("#gaeste-liste");
+  const { data, error } = await sb
+    .from("mitglieder")
+    .select("id, email, vorname, nachname, gast_bis, gast_notiz, zugang_offen, zugang_eingeladen_am, auf_karte")
+    .not("gast_bis", "is", null)
+    .order("gast_bis", { ascending: false });
+  tbody.replaceChildren();
+  if (error) {
+    console.error(error);
+    return leereZeile(tbody, "Die Gastzugänge konnten nicht geladen werden.", 6);
+  }
+  if (!data.length) return leereZeile(tbody, "Noch keine Gastzugänge.", 6);
+
+  data.forEach((g) => {
+    const tr = document.createElement("tr");
+    const abgelaufen = new Date(g.gast_bis) <= new Date();
+    const [statusText, statusKlasse] = gastStatus(g);
+    const td = el("td", null, "actions");
+
+    // Verlängern: einen Monat ab heute bzw. ab dem bisherigen Ablaufdatum
+    td.append(knopf("+1 Monat", "btn-ghost", async (e) => {
+      const ab = abgelaufen ? new Date() : new Date(g.gast_bis);
+      const neu = inMonaten(1, ab);
+      if (!confirm(`Gastzugang von ${mlName(g)} bis zum ${datumDe(neu)} verlängern?`)) return;
+      e.target.disabled = true;
+      const { data: d, error: f } = await sb.functions.invoke("gast-zugang", { body: { aktion: "verlaengern", id: g.id, bis: neu } });
+      if (f || !d?.ok) alert(await funktionsFehler(f, "Das Verlängern hat nicht geklappt."));
+      ladeGaeste();
+    }));
+
+    if (g.zugang_offen && !abgelaufen) {
+      const erneut = !!g.zugang_eingeladen_am;
+      td.append(knopf(erneut ? "Erneut einladen" : "Einladung senden", erneut ? "btn-ghost" : "btn-gold", async (e) => {
+        if (!confirm(`Einladung an ${mlName(g)} (${g.email}) senden?` + (erneut ? "\nDer bisherige Link wird damit ungültig." : ""))) return;
+        e.target.disabled = true;
+        const fehler = await gastEinladen(g);
+        if (fehler) alert(fehler);
+        ladeGaeste();
+      }));
+    }
+
+    td.append(knopf("Löschen", "btn-danger", async (e) => {
+      if (!confirm(`Gastzugang von ${mlName(g)} (${g.email}) endgültig löschen? Konto und Kartenpunkt werden entfernt.`)) return;
+      e.target.disabled = true;
+      const { data: d, error: f } = await sb.functions.invoke("mitglied-loeschen", { body: { id: g.id } });
+      if (f || !d?.ok) alert(await funktionsFehler(f, "Das Löschen hat nicht geklappt."));
+      ladeGaeste();
+    }));
+
+    tr.append(
+      el("td", mlName(g)),
+      el("td", g.email),
+      el("td", g.gast_notiz || "–", g.gast_notiz ? null : "muted"),
+      el("td", datumZeit(g.gast_bis)),
+      el("td", statusText, statusKlasse),
+      td
+    );
+    tbody.append(tr);
+  });
+}
+
+gastForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const knopfAnlegen = gastForm.querySelector('[type="submit"]');
+  const f = gastForm;
+  knopfAnlegen.disabled = true;
+  status(f, "Wird angelegt …", "info");
+  const { data, error } = await sb.functions.invoke("gast-zugang", {
+    body: { aktion: "anlegen", vorname: f.vorname.value, nachname: f.nachname.value, email: f.email.value,
+      bis: f.bis.value, notiz: f.notiz.value },
+  });
+  if (error || !data?.ok) {
+    knopfAnlegen.disabled = false;
+    return status(f, await funktionsFehler(error, "Das Anlegen hat nicht geklappt."), "error");
+  }
+  const name = `${f.vorname.value.trim()} ${f.nachname.value.trim()}`;
+  let text = `Gastzugang für ${name} angelegt.`;
+  if (f.einladen.checked) {
+    status(f, "Angelegt – Einladung wird verschickt …", "info");
+    const fehler = await gastEinladen({ id: data.id });
+    text += fehler ? ` Die Einladung konnte nicht verschickt werden (${fehler}) – bitte unten „Einladung senden“ klicken.`
+      : " Die Einladung mit Passwort-Link ist verschickt.";
+  } else {
+    text += " Die Einladung kannst du unten mit „Einladung senden“ verschicken.";
+  }
+  f.reset();
+  f.bis.value = inMonaten(GAST_MONATE);
+  knopfAnlegen.disabled = false;
+  status(f, text, "success");
+  ladeGaeste();
 });
 
 start();
