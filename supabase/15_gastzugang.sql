@@ -6,7 +6,7 @@
 --   * legt der Vorstand im Reiter „Gastzugänge“ an (Edge Function "gast-zugang"),
 --   * bekommen die normale Einladung mit Passwort-Link (Edge Function "zugang-freischalten"),
 --   * sehen bis zum Ablaufdatum alles, was freigeschaltete Mitglieder sehen, und dürfen sich auf der Karte eintragen,
---   * verlieren danach automatisch den Zugriff und verschwinden von der Karte (das Konto bleibt, bis der Vorstand es löscht),
+--   * verlieren danach automatisch den Zugriff (das Konto bleibt, bis der Vorstand es löscht; Kartenpunkt: siehe 16_gast_karte.sql),
 --   * erscheinen nicht in der Mitgliederliste, bei den Freischaltungen und im CSV-Export.
 
 alter table public.mitglieder add column if not exists gast_bis timestamptz;   -- null = Mitglied, sonst Gast bis zu diesem Zeitpunkt

@@ -113,7 +113,7 @@ Nicht geheim (stehen bewusst im Code): Supabase-Adresse und der öffentliche „
 
 ### Edge Function `gast-zugang`
 - Code: `supabase/functions/gast-zugang/index.ts` – Reiter **Gastzugänge**: legt befristete Gastzugänge für Interessierte an (`aktion: "anlegen"`, Konto ohne Passwort, freigeschaltet, `gast_bis` = Ende des gewählten Tages, höchstens 1 Jahr) und verlängert sie (`aktion: "verlaengern"`). Die Einladung verschickt `zugang-freischalten` (eigener Text für Gäste mit Ablaufdatum, Link gilt höchstens bis Ende des Gastzugangs); Löschen über `mitglied-loeschen`
-- Ablauf wird in der Datenbank geprüft (`15_gastzugang.sql`): nach `gast_bis` liefert `ist_freigeschaltet()` false und der Kartenpunkt verschwindet; die Webseite zeigt dann „Dein Gastzugang ist abgelaufen“. Das Konto bleibt, bis der Vorstand es löscht
+- Ablauf wird in der Datenbank geprüft (`15_gastzugang.sql`): nach `gast_bis` liefert `ist_freigeschaltet()` false; die Webseite zeigt dann „Dein Gastzugang ist abgelaufen“. Der **Kartenpunkt bleibt** (`16_gast_karte.sql`), bis der Gast ihn auf dieser Seite selbst entfernt, per Mail widerruft oder der Vorstand den Gastzugang löscht. Das Konto bleibt, bis der Vorstand es löscht
 - Gäste erscheinen nicht bei Freischaltungen, in der Mitgliederliste und im CSV-Export
 - Will ein Gast Mitglied werden: Gastzugang löschen, dann Online-Antrag mit derselben E-Mail (sonst „E-Mail schon vergeben“)
 - Bereitstellen **mit** Login-Prüfung: `supabase functions deploy gast-zugang` (dazu `zugang-freischalten` neu bereitstellen)
@@ -150,7 +150,8 @@ Nicht geheim (stehen bewusst im Code): Supabase-Adresse und der öffentliche „
 | `12_bestandsmitglieder_zugang.sql` | Bestandsmitglieder ohne Bankdaten, Einladungslinks für den Website-Zugang | ☐ |
 | `13_vorstandszugang.sql` | Vorstandszugang für einzelne Mitglieder (zusätzlich zu info@) | ☐ |
 | `14_ersteinrichtung.sql` | Ersteinrichtung: Datenschutz bestätigen + Entscheidung zur Mitgliederkarte, vorher kein Zugriff auf Inhalte | ☐ |
-| `15_gastzugang.sql` | Befristete Gastzugänge (`gast_bis`), Ablauf sperrt Zugriff und Kartenpunkt | ☐ |
+| `15_gastzugang.sql` | Befristete Gastzugänge (`gast_bis`), Ablauf sperrt den Zugriff | ☐ |
+| `16_gast_karte.sql` | Kartenpunkte von Gästen bleiben nach Ablauf sichtbar | ☐ |
 
 Alle Skripte können gefahrlos erneut ausgeführt werden.
 
@@ -213,7 +214,7 @@ Login unter **mitglieder.html** mit info@netzwerk-leopoldinum.de.
 | Aufgabe | Wo |
 |---|---|
 | Neue Anträge prüfen, freischalten, sperren, Antragsdaten/SEPA ansehen | Reiter **Freischaltungen** |
-| Interessierten einen befristeten Gastzugang geben, verlängern, löschen | Reiter **Gastzugänge** (abgelaufene Gäste spätestens 3 Monate nach Ablauf löschen – so steht es in der Datenschutzerklärung) |
+| Interessierten einen befristeten Gastzugang geben, verlängern, löschen | Reiter **Gastzugänge** (abgelaufene Gäste **ohne** Kartenpunkt spätestens 3 Monate nach Ablauf löschen – so steht es in der Datenschutzerklärung; mit Kartenpunkt erst bei Widerruf) |
 | Person ohne Konto auf die Karte setzen (nur mit Einwilligung) | Reiter **Kartenpunkte** |
 | Bericht/Ankündigung für „Aktuelles“ anlegen, bearbeiten, löschen | Reiter **Veranstaltungen** |
 | Beiträge per SEPA einziehen | außerhalb der Webseite (Bank) – Daten aus „Details“ |

@@ -310,6 +310,7 @@ async function ladeBereich() {
   if (ich.gastAbgelaufen && !ich.vorstand) {
     $("#abgelaufen-name").textContent = ich.vorname || "";
     $("#abgelaufen-datum").textContent = datumZeit(ich.gast_bis);
+    $("#abgelaufen-karte").hidden = !ich.auf_karte;   // der Kartenpunkt bleibt nach Ablauf (16_gast_karte.sql)
     return zeigeView("abgelaufen");
   }
 
@@ -1897,7 +1898,7 @@ const inMonaten = (n, ab = new Date()) => {
 };
 
 function gastStatus(g) {
-  if (new Date(g.gast_bis) <= new Date()) return ["Abgelaufen", "badge badge--wait"];
+  if (new Date(g.gast_bis) <= new Date()) return [g.auf_karte ? "Abgelaufen, weiter auf der Karte" : "Abgelaufen", "badge badge--wait"];
   if (!g.zugang_offen) return [g.auf_karte ? "Aktiv, auf der Karte" : "Aktiv", "badge badge--ok"];
   if (g.zugang_eingeladen_am) return [`Eingeladen am ${datumZeit(g.zugang_eingeladen_am)}`, "badge"];
   return ["Noch nicht eingeladen", "badge badge--wait"];
@@ -1970,6 +1971,26 @@ async function ladeGaeste() {
     tbody.append(tr);
   });
 }
+
+// Abgelaufener Gast entfernt seinen Kartenpunkt selbst (eigene Zeile darf er immer ändern)
+$("#abgelaufen-karte-entfernen").addEventListener("click", async (e) => {
+  if (!confirm("Deinen Eintrag auf der Mitgliederkarte wirklich entfernen?")) return;
+  const knopfEntfernen = e.target;
+  const meldung = $("#abgelaufen-karte-status");
+  knopfEntfernen.disabled = true;
+  const { error } = await sb.from("mitglieder").update({ auf_karte: false }).eq("id", ich.id);
+  if (error) {
+    console.error(error);
+    knopfEntfernen.disabled = false;
+    meldung.textContent = "Das hat nicht geklappt. Bitte schreib uns an info@netzwerk-leopoldinum.de.";
+    meldung.className = "form-status is-error";
+    return;
+  }
+  ich.auf_karte = false;
+  knopfEntfernen.hidden = true;
+  meldung.textContent = "Dein Kartenpunkt ist entfernt.";
+  meldung.className = "form-status is-success";
+});
 
 gastForm.addEventListener("submit", async (e) => {
   e.preventDefault();

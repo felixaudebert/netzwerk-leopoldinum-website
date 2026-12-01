@@ -206,6 +206,12 @@
             <strong id="abgelaufen-datum"></strong>. Schön, dass du dabei warst!</p>
           <p>Wenn du Mitglied werden oder deinen Zugang verlängern möchtest, schreib uns an
             <a href="mailto:info@netzwerk-leopoldinum.de">info@netzwerk-leopoldinum.de</a>.</p>
+          <div id="abgelaufen-karte" hidden>
+            <p>Dein Eintrag auf der Mitgliederkarte bleibt sichtbar, damit Mitglieder dich weiterhin erreichen können.
+              Möchtest du das nicht mehr, kannst du ihn hier entfernen.</p>
+            <p><button type="button" class="btn btn-ghost" id="abgelaufen-karte-entfernen">Meinen Kartenpunkt entfernen</button></p>
+            <p class="form-status" id="abgelaufen-karte-status" role="status" aria-live="polite"></p>
+          </div>
           <a class="btn btn-gold" href="index.html">Zur Startseite</a>
         </div>
 
@@ -415,7 +421,8 @@
           <div class="tab-panel" data-panel="gaeste" hidden>
             <p class="muted">Gäste sind Interessierte, die den Mitgliederbereich eine Zeit lang ausprobieren dürfen. Sie sehen bis zum
               Ablaufdatum alles, was Mitglieder sehen, und können sich selbst auf der Karte eintragen. Danach ist der Zugang automatisch
-              gesperrt und ihr Kartenpunkt verschwindet. Gäste zählen nicht als Mitglieder und stehen nicht in der Mitgliederliste.</p>
+              gesperrt; ihr Kartenpunkt bleibt sichtbar, bis sie ihn selbst entfernen, ihre Einwilligung widerrufen oder du den
+              Gastzugang löschst. Gäste zählen nicht als Mitglieder und stehen nicht in der Mitgliederliste.</p>
             <form id="gast-form" class="signup-form admin-form">
               <h2 class="form-section field--full">Neuer Gastzugang</h2>
               <div class="field">
