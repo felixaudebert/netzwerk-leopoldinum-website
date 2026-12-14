@@ -705,12 +705,15 @@ $("#profil-form").addEventListener("submit", async (e) => {
 // werden zusammengefasst; ein Klick zeigt die Liste aller Einträge dort.
 const ortSchluessel = (m) => `${Number(m.lat).toFixed(2)},${Number(m.lng).toFixed(2)}`;
 
-// Alle Einträge derselben Person an einem Ort zusammenfassen (aktueller Standort und frühere Stationen
-// kommen als getrennte Zeilen aus mitglieder_karte(); Name und Kontakt sind dabei gleich)
+// Alle Einträge derselben Person an einem Ort zusammenfassen (aktueller Standort, frühere Stationen und
+// Kartenpunkte des Vorstands kommen als getrennte Zeilen aus mitglieder_karte()). Gleiche Person = gleicher Name
+// (ohne Groß-/Kleinschreibung und doppelte Leerzeichen); unterschiedliche Kontakte werden alle angezeigt.
+const namensSchluessel = (name) => (name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("de");
+
 function personen(eintraege) {
   const liste = new Map();
   eintraege.forEach((m) => {
-    const k = `${m.name}|${m.kontakt_wert || ""}`;
+    const k = namensSchluessel(m.name) || `ohne-name-${m.id}`;
     if (!liste.has(k)) liste.set(k, []);
     liste.get(k).push(m);
   });
@@ -734,11 +737,15 @@ function eintrag(taetigkeiten) {
     liste.append(zeile);
   });
   box.append(liste);
-  if (m.kontakt_wert) {
-    const link = el("a", m.kontakt_wert);
-    link.href = (m.kontakt_art === "telefon" ? "tel:" : "mailto:") + m.kontakt_wert;
+  // Kontakte (bei mehreren Einträgen evtl. verschiedene) – jeden nur einmal
+  const kontakte = [...new Map(sortiert.filter((t) => t.kontakt_wert)
+    .map((t) => [t.kontakt_wert.trim().toLowerCase(), t])).values()];
+  kontakte.forEach((t, i) => {
+    if (i) box.append(document.createElement("br"));
+    const link = el("a", t.kontakt_wert);
+    link.href = (t.kontakt_art === "telefon" ? "tel:" : "mailto:") + t.kontakt_wert.trim();
     box.append(link);
-  }
+  });
   return box;
 }
 
