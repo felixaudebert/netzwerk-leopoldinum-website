@@ -820,6 +820,9 @@ p:last-child { margin-bottom: 0; }
 .map-eintrag { line-height: 1.4; }
 .map-eintrag strong { display: block; margin-bottom: 2px; }
 .map-eintrag .muted { font-size: 13px; }
+#karte ul.map-taetigkeiten { margin: 0 0 2px; padding-left: 18px; }
+#karte ul.map-taetigkeiten li { margin: 0; }
+#karte ul.map-taetigkeiten li::marker { color: var(--gold-dark); }
 
 /* Punkte auf der Karte: gold = aktuell, blau = vorheriger Karriereschritt */
 .pin {
@@ -1042,3 +1045,15 @@ fieldset.field legend { font-family: var(--font-head); font-weight: 600; font-si
   .board-grid { grid-template-columns: 1fr; }
   .footer-inner { flex-direction: column; align-items: flex-start; }
 }
+
+/* Ortssuche unter Stadtfeldern (gefundener Ort bzw. Auswahl bei mehreren Treffern) */
+.ort-auswahl { margin-top: 6px; font-size: 14px; color: var(--ink); }
+.ort-auswahl p { margin: 0 0 6px; }
+.ort-auswahl--fehler { color: #a33a2b; }
+.ort-optionen { display: flex; flex-direction: column; gap: 6px; }
+.ort-option {
+  text-align: left; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer;
+  background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px;
+}
+.ort-option:hover { border-color: var(--gold); }
+.ort-option.is-active { border-color: var(--gold-dark); background: var(--paper); box-shadow: inset 3px 0 0 var(--gold); font-weight: 600; }

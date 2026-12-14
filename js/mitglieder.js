@@ -73,7 +73,6 @@ async function funktionsFehler(error, standard) {
 //            ladeBereich() zeigt nur dieses Formular, gespeichert über die Datenbankfunktion einrichtung_abschliessen.
 // Die Datenbank sperrt Karte, Leo-Kalender und Archiv, bis beides erledigt ist (supabase/14_ersteinrichtung.sql).
 let einrichtungToken = null;   // gesetzt bei Ablauf 1
-let einrichtungBekannt = {};   // bisherige Stadt mit Koordinaten (unveränderte Stadt nicht neu suchen)
 
 const einrichtungMeldung = (text, art) => {
   $("#einrichtung-status").textContent = text;
@@ -97,11 +96,10 @@ function fuelleEinrichtung(daten, mitPasswort) {
   f.datenschutz.checked = !!daten.datenschutz_akzeptiert_am;
   // Wer schon auf der Karte ist, sieht „Ja“ vorausgewählt und bestätigt nur noch
   f.querySelectorAll('[name="auf_karte"]').forEach((r) => (r.checked = daten.auf_karte === true && r.value === "ja"));
-  f.stadt.value = daten.stadt || "";
+  ortBekannt(f.stadt, daten.stadt, daten.lat, daten.lng);   // unveränderte Stadt nicht neu suchen
   f.taetigkeit.value = daten.taetigkeit || "";
   f.telefon.value = daten.telefon || "";
   f.kontakt.value = daten.kontakt === "telefon" ? "telefon" : "email";
-  einrichtungBekannt = daten.lat != null ? { stadt: daten.stadt, lat: daten.lat, lng: daten.lng } : {};
   einrichtungFelderZeigen();
   f.hidden = false;
   einrichtungMeldung("", "info");
@@ -178,14 +176,11 @@ $("#einrichtung-form").addEventListener("submit", async (e) => {
   knopfEinrichtung.disabled = true;
   einrichtungMeldung("Wird gespeichert …", "info");
   try {
-    // Stadt → Koordinaten (nur wenn neu oder geändert)
+    // Stadt → Koordinaten (nur wenn neu oder geändert; bei mehreren Treffern wählt man unter dem Feld)
     if (wahl === "ja") {
-      const ort = einrichtungBekannt.stadt === einrichtung.p_stadt && einrichtungBekannt.lat != null
-        ? einrichtungBekannt
-        : await findeStadt(einrichtung.p_stadt).catch(() => null);
-      if (!ort) return fehler("Diese Stadt haben wir nicht gefunden. Bitte prüfe die Schreibweise.", f.stadt);
-      einrichtungBekannt = { stadt: einrichtung.p_stadt, lat: ort.lat, lng: ort.lng };
-      Object.assign(einrichtung, { p_lat: ort.lat, p_lng: ort.lng });
+      const { ort, fehler: ortFehler } = await ortFuerSpeichern(f.stadt);
+      if (!ort) return fehler(ortFehler, f.stadt);
+      Object.assign(einrichtung, { p_stadt: ort.stadt, p_lat: ort.lat, p_lng: ort.lng });
     }
 
     if (!einrichtungToken) {
@@ -396,7 +391,7 @@ function fuelleProfil() {
   $("#p-email").value = ich.email;
   f.telefon.value = ich.telefon || "";
   f.taetigkeit.value = ich.taetigkeit || "";
-  f.stadt.value = ich.stadt || "";
+  ortBekannt(f.stadt, ich.stadt, ich.lat, ich.lng);
   f.kontakt.value = ich.kontakt;
   f.auf_karte.checked = ich.auf_karte;
   ladeKarriere();
@@ -434,15 +429,14 @@ function neuerSchritt(daten = {}) {
 
   const feld = (name) => box.querySelector(`[data-feld="${name}"]`);
   feld("taetigkeit").value = daten.taetigkeit || "";
-  feld("stadt").value = daten.stadt || "";
+  ortsfeld(feld("stadt"));
+  ortBekannt(feld("stadt"), daten.stadt, daten.lat, daten.lng);   // unveränderte Städte nicht neu suchen
   ["von", "bis"].forEach((teil) => {
     if (!daten[teil]) return;
     const [j, m] = daten[teil].split("-");
     feld(`${teil}-monat`).value = String(Number(m));
     feld(`${teil}-jahr`).value = j;
   });
-  // Bekannte Koordinaten merken, damit unveränderte Städte nicht neu gesucht werden
-  if (daten.lat != null) Object.assign(box.dataset, { stadt: daten.stadt, lat: daten.lat, lng: daten.lng });
 
   box.querySelector(".karriere-entfernen").addEventListener("click", () => box.remove());
   $("#karriere-liste").append(frag);
@@ -488,15 +482,147 @@ function leseKarriere() {
 
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Stadt → Koordinaten (OpenStreetMap Nominatim)
-async function findeStadt(stadt) {
-  const res = await fetch(
-    "https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=de&q=" + encodeURIComponent(stadt)
-  );
-  const treffer = await res.json();
-  if (!treffer.length) return null;
-  return { lat: Number(treffer[0].lat), lng: Number(treffer[0].lon) };
+// ---------- Ortssuche (OpenStreetMap Nominatim) ----------
+// Nur Städte, Gemeinden und Dörfer (featureType=city) – sonst landet z. B. „Wels“ in Wales.
+// Nach dem Ausfüllen eines Stadtfelds erscheint darunter der gefundene Ort; bei mehreren Treffern
+// („Frankfurt“, „Neustadt“) wählt man den richtigen aus. Der gewählte Ort hängt am Eingabefeld
+// (data-ort-stadt/-lat/-lng). Nominatim erlaubt höchstens eine Anfrage pro Sekunde und keine
+// Suche bei jedem Tastendruck – gesucht wird deshalb erst beim Verlassen des Felds bzw. beim Speichern.
+let naechsteSuche = 0;
+
+async function sucheOrte(text) {
+  const start = Math.max(Date.now(), naechsteSuche);
+  naechsteSuche = start + 1100;
+  await warte(start - Date.now());
+  const res = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&featureType=city" +
+    "&limit=5&accept-language=de&q=" + encodeURIComponent(text));
+  if (!res.ok) throw new Error("Ortssuche: HTTP " + res.status);
+  const orte = [];
+  for (const t of await res.json()) {
+    const a = t.address || {};
+    const name = t.name || a.city || a.town || a.village || a.municipality || text;
+    const label = [name, a.county, a.state, a.country].filter((x, i, alle) => x && alle.indexOf(x) === i).join(", ");
+    if (!orte.some((o) => o.label === label)) orte.push({ stadt: name, label, lat: Number(t.lat), lng: Number(t.lon) });
+  }
+  return orte;
 }
+
+const ortBox = (input) => input.parentElement.querySelector(".ort-auswahl");
+const ortAus = (input) => ({ stadt: input.dataset.ortStadt, lat: Number(input.dataset.ortLat), lng: Number(input.dataset.ortLng) });
+const ortFertig = (input) => !!input.value.trim() && input.dataset.ortStadt === input.value.trim() && !!input.dataset.ortLat;
+
+function ortSetzen(input, ort) {
+  input.value = ort.stadt;
+  Object.assign(input.dataset, { ortStadt: ort.stadt, ortLat: ort.lat, ortLng: ort.lng });
+}
+
+// Gespeicherten Ort (mit Koordinaten aus der Datenbank) ins Feld übernehmen
+function ortBekannt(input, stadt, lat, lng) {
+  ortZuruecksetzen(input);
+  input.value = stadt || "";
+  if (stadt && lat != null) ortSetzen(input, { stadt, lat, lng });
+}
+
+function ortZuruecksetzen(input) {
+  delete input.dataset.ortStadt;
+  delete input.dataset.ortLat;
+  delete input.dataset.ortLng;
+  delete input._ortSuche;
+  const box = ortBox(input);
+  if (box) {
+    box.replaceChildren();
+    box.hidden = true;
+  }
+}
+
+function ortZeigen(input, orte) {
+  const box = ortBox(input);
+  box.hidden = false;
+  box.className = "ort-auswahl";
+  if (!orte.length) {
+    box.classList.add("ort-auswahl--fehler");
+    box.replaceChildren(el("p", `„${input.value.trim()}“ haben wir nicht gefunden. Bitte prüfe die Schreibweise.`));
+    return;
+  }
+  if (orte.length === 1) {
+    box.replaceChildren(el("p", `Auf der Karte: ${orte[0].label}`));
+    return;
+  }
+  const liste = el("div", null, "ort-optionen");
+  const markieren = () => liste.querySelectorAll("button").forEach((b, i) => {
+    const an = orte[i].label === input._ortGewaehlt;
+    b.setAttribute("aria-pressed", String(an));
+    b.classList.toggle("is-active", an);
+  });
+  orte.forEach((ort) => {
+    const b = el("button", ort.label, "ort-option");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      ortSetzen(input, ort);
+      input._ortGewaehlt = ort.label;
+      markieren();
+    });
+    liste.append(b);
+  });
+  input._ortGewaehlt = orte[0].label;
+  box.replaceChildren(el("p", "Mehrere Orte gefunden – bitte den richtigen auswählen:"), liste);
+  markieren();
+}
+
+// Sucht den eingegebenen Ort, zeigt das Ergebnis unter dem Feld und wählt den ersten Treffer vor
+function ortSuchen(input) {
+  const text = input.value.trim();
+  if (input._ortSuche?.text === text) return input._ortSuche.versprechen;
+  const box = ortBox(input);
+  box.hidden = false;
+  box.className = "ort-auswahl";
+  box.replaceChildren(el("p", "Ort wird gesucht …"));
+  const versprechen = sucheOrte(text).then((orte) => {
+    if (input.value.trim() !== text) return orte;   // inzwischen weitergetippt
+    ortZeigen(input, orte);
+    if (orte.length) ortSetzen(input, orte[0]);
+    return orte;
+  }).catch((fehler) => {
+    delete input._ortSuche;
+    box.className = "ort-auswahl ort-auswahl--fehler";
+    box.replaceChildren(el("p", "Die Ortssuche ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal."));
+    throw fehler;
+  });
+  input._ortSuche = { text, versprechen };
+  return versprechen;
+}
+
+// Beim Speichern: { ort } oder { fehler }
+async function ortFuerSpeichern(input) {
+  if (ortFertig(input)) return { ort: ortAus(input) };
+  const text = input.value.trim();
+  let orte;
+  try {
+    orte = await ortSuchen(input);
+  } catch {
+    return { fehler: "Die Ortssuche ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal." };
+  }
+  if (!orte.length) return { fehler: `„${text}“ haben wir nicht gefunden. Bitte prüfe die Schreibweise.` };
+  if (orte.length > 1) {
+    return { fehler: `Zu „${text}“ gibt es mehrere Orte. Bitte wähle unter dem Feld den richtigen aus und speichere dann noch einmal.` };
+  }
+  return { ort: ortAus(input) };
+}
+
+// Stadtfeld mit Ortssuche ausstatten
+function ortsfeld(input) {
+  const box = el("div", null, "ort-auswahl");
+  box.hidden = true;
+  box.setAttribute("aria-live", "polite");
+  input.after(box);
+  input.addEventListener("input", () => {
+    if (input.value.trim() !== input.dataset.ortStadt) ortZuruecksetzen(input);
+  });
+  input.addEventListener("change", () => {
+    if (input.value.trim() && !ortFertig(input)) ortSuchen(input).catch(() => {});
+  });
+}
+["#einrichtung-stadt", "#p-stadt", "#k-stadt"].forEach((sel) => ortsfeld($(sel)));
 
 $("#profil-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -529,42 +655,27 @@ $("#profil-form").addEventListener("submit", async (e) => {
 
   status(f, "Wird gespeichert …", "info");
 
-  // Städte der Karriereschritte in Koordinaten umwandeln (nur neue oder geänderte;
-  // Nominatim erlaubt höchstens eine Anfrage pro Sekunde)
-  const gefunden = new Map();
-  let ersteSuche = true;
+  // Städte in Koordinaten umwandeln (nur neue oder geänderte; bei mehreren Treffern wählt man unter dem Feld)
   for (const k of karriere.schritte) {
-    const d = k.box.dataset;
-    if (d.lat && d.stadt === k.stadt) {
-      Object.assign(k, { lat: Number(d.lat), lng: Number(d.lng) });
-      continue;
-    }
-    if (!gefunden.has(k.stadt)) {
-      if (!ersteSuche) await warte(1100);
-      ersteSuche = false;
-      gefunden.set(k.stadt, await findeStadt(k.stadt).catch(() => null));
-    }
-    const ort = gefunden.get(k.stadt);
+    const { ort, fehler } = await ortFuerSpeichern(k.box.querySelector('[data-feld="stadt"]'));
     if (!ort) {
-      status(f, `Die Stadt „${k.stadt}“ haben wir nicht gefunden. Bitte prüfe die Schreibweise.`, "error");
+      status(f, fehler, "error");
       k.box.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     Object.assign(k, ort);
   }
 
-  if (neu.stadt !== ich.stadt || (neu.stadt && ich.lat == null)) {
-    if (neu.stadt) {
-      if (!ersteSuche) await warte(1100);
-      const ort = await findeStadt(neu.stadt).catch(() => null);
-      if (!ort) {
-        status(f, "Diese Stadt haben wir nicht gefunden. Bitte prüfe die Schreibweise.", "error");
-        return;
-      }
-      Object.assign(neu, ort);
-    } else {
-      Object.assign(neu, { lat: null, lng: null });
+  if (neu.stadt) {
+    const { ort, fehler } = await ortFuerSpeichern(f.stadt);
+    if (!ort) {
+      status(f, fehler, "error");
+      f.stadt.focus();
+      return;
     }
+    Object.assign(neu, ort);
+  } else {
+    Object.assign(neu, { lat: null, lng: null });
   }
 
   const { data, error } = await sb.from("mitglieder").update(neu).eq("id", ich.id).select().single();
@@ -594,11 +705,35 @@ $("#profil-form").addEventListener("submit", async (e) => {
 // werden zusammengefasst; ein Klick zeigt die Liste aller Einträge dort.
 const ortSchluessel = (m) => `${Number(m.lat).toFixed(2)},${Number(m.lng).toFixed(2)}`;
 
-function eintrag(m) {
+// Alle Einträge derselben Person an einem Ort zusammenfassen (aktueller Standort und frühere Stationen
+// kommen als getrennte Zeilen aus mitglieder_karte(); Name und Kontakt sind dabei gleich)
+function personen(eintraege) {
+  const liste = new Map();
+  eintraege.forEach((m) => {
+    const k = `${m.name}|${m.kontakt_wert || ""}`;
+    if (!liste.has(k)) liste.set(k, []);
+    liste.get(k).push(m);
+  });
+  return [...liste.values()];
+}
+
+function eintrag(taetigkeiten) {
+  const m = taetigkeiten[0];
   const box = el("div", null, "map-eintrag");
   box.append(el("strong", m.name));
-  if (m.taetigkeit) box.append(el("p", m.taetigkeit));
-  if (m.aktuell === false && m.von && m.bis) box.append(el("p", `${monatJahr(m.von)} – ${monatJahr(m.bis)}`, "muted"));
+  // aktuell zuerst, dann frühere Stationen, die neueste zuerst
+  const sortiert = [...taetigkeiten].sort((a, b) =>
+    (a.aktuell === false) - (b.aktuell === false) || String(b.von || "").localeCompare(String(a.von || "")));
+  const mehrere = sortiert.length > 1;
+  const liste = el(mehrere ? "ul" : "div", null, "map-taetigkeiten");
+  sortiert.forEach((t) => {
+    const frueher = t.aktuell === false;
+    const zeile = el(mehrere ? "li" : "p", t.taetigkeit || (frueher ? "Frühere Station" : "Lebt hier"));
+    const zeit = frueher && t.von && t.bis ? `${monatJahr(t.von)} – ${monatJahr(t.bis)}` : !frueher && mehrere ? "aktuell" : "";
+    if (zeit) zeile.append(el("span", ` · ${zeit}`, "muted"));
+    liste.append(zeile);
+  });
+  box.append(liste);
   if (m.kontakt_wert) {
     const link = el("a", m.kontakt_wert);
     link.href = (m.kontakt_art === "telefon" ? "tel:" : "mailto:") + m.kontakt_wert;
@@ -609,26 +744,28 @@ function eintrag(m) {
 
 function popup(eintraege) {
   const box = el("div", null, "map-popup");
-  const aktuell = eintraege.filter((m) => m.aktuell !== false);
-  const frueher = eintraege.filter((m) => m.aktuell === false);
-  const nachName = (a, b) => a.name.localeCompare(b.name, "de");
-  const stadt = (aktuell[0] || frueher[0]).stadt;
-  box.append(el("p", eintraege.length > 1 ? `${stadt} · ${eintraege.length} Einträge` : stadt, "map-popup-ort"));
+  const leute = personen(eintraege);
+  // „Leben hier“: wer aktuell an diesem Ort ist (auch wenn es dort zusätzlich frühere Stationen gibt)
+  const aktuell = leute.filter((p) => p.some((m) => m.aktuell !== false));
+  const frueher = leute.filter((p) => !p.some((m) => m.aktuell !== false));
+  const nachName = (a, b) => a[0].name.localeCompare(b[0].name, "de");
+  const stadt = (eintraege.find((m) => m.aktuell !== false) || eintraege[0]).stadt;
+  box.append(el("p", leute.length > 1 ? `${stadt} · ${leute.length} Personen` : stadt, "map-popup-ort"));
   const liste = el("div", null, "map-popup-liste");
   if (aktuell.length) {
     if (frueher.length) liste.append(el("p", "Leben hier", "map-popup-label"));
-    aktuell.sort(nachName).forEach((m) => liste.append(eintrag(m)));
+    aktuell.sort(nachName).forEach((p) => liste.append(eintrag(p)));
   }
   if (frueher.length) {
     liste.append(el("p", "Waren früher hier", "map-popup-label"));
-    frueher.sort(nachName).forEach((m) => liste.append(eintrag(m)));
+    frueher.sort(nachName).forEach((p) => liste.append(eintrag(p)));
   }
   box.append(liste);
   return box;
 }
 
 // Punkte auf der Karte: gold = jemand lebt aktuell dort, blau = nur vorherige Karriereschritte;
-// bei mehreren Einträgen steht die Anzahl im Punkt
+// bei mehreren Personen steht ihre Anzahl im Punkt
 function pin(aktuell, anzahl) {
   const groesse = anzahl > 1 ? (anzahl > 9 ? 34 : 30) : aktuell ? 22 : 16;
   return L.divIcon({
@@ -667,10 +804,11 @@ async function ladeKarte() {
   orte.forEach((eintraege) => {
     const aktuell = eintraege.some((m) => m.aktuell !== false);
     const erster = eintraege.find((m) => m.aktuell !== false) || eintraege[0];
-    const namen = eintraege.length > 1 ? `${erster.stadt}: ${eintraege.length} Einträge` : erster.name;
+    const anzahl = personen(eintraege).length;   // jede Person zählt einmal, auch mit mehreren Tätigkeiten
+    const namen = anzahl > 1 ? `${erster.stadt}: ${anzahl} Personen` : erster.name;
     L.marker([erster.lat, erster.lng], {
-      icon: pin(aktuell, eintraege.length),
-      zIndexOffset: (aktuell ? 1000 : 0) + eintraege.length,   // aktuelle Standorte und größere Gruppen liegen oben
+      icon: pin(aktuell, anzahl),
+      zIndexOffset: (aktuell ? 1000 : 0) + anzahl,   // aktuelle Standorte und größere Gruppen liegen oben
       title: namen,
     })
       .bindPopup(popup(eintraege), { maxWidth: 300 })
@@ -767,13 +905,14 @@ let punktAlt = null;   // Eintrag, der gerade bearbeitet wird (null = neuer Punk
 function punktFormular(p = null) {
   punktAlt = p;
   punktForm.reset();
+  ortZuruecksetzen(punktForm.stadt);
   $("#punkt-titel").textContent = p ? "Kartenpunkt bearbeiten" : "Neuer Kartenpunkt";
   $("#punkt-abbrechen").hidden = !p;
   status(punktForm, "", "info");
   if (!p) return;
   const f = punktForm;
   f.name.value = p.name;
-  f.stadt.value = p.stadt;
+  ortBekannt(f.stadt, p.stadt, p.lat, p.lng);
   f.taetigkeit.value = p.taetigkeit || "";
   f.kontakt_art.value = p.kontakt_art || "";
   f.kontakt_wert.value = p.kontakt_wert || "";
@@ -836,14 +975,13 @@ punktForm.addEventListener("submit", async (e) => {
   if (!neu.kontakt_art) neu.kontakt_wert = null;
 
   status(f, "Wird gespeichert …", "info");
-  if (!punktAlt || neu.stadt !== punktAlt.stadt) {
-    const ort = await findeStadt(neu.stadt).catch(() => null);
-    if (!ort) {
-      status(f, "Diese Stadt haben wir nicht gefunden. Bitte prüfe die Schreibweise.", "error");
-      return;
-    }
-    Object.assign(neu, ort);
+  const { ort, fehler } = await ortFuerSpeichern(f.stadt);
+  if (!ort) {
+    status(f, fehler, "error");
+    f.stadt.focus();
+    return;
   }
+  Object.assign(neu, ort);
 
   const tabelle = sb.from("karte_eintraege");
   const { error } = punktAlt
